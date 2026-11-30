@@ -1,6 +1,3 @@
-# ЛР 4, Deployment #2 (публичный образ): llama.cpp с Qwen3-1.7B-GGUF — тот же
-# запуск, что в lab1/run-stack.sh, только в k8s. GGUF (1.3 ГБ) качается при
-# первом старте в PVC, поэтому startupProbe с запасом по времени.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,9 +10,11 @@ metadata:
     managed-by: lab4
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
-      app: greetings-model        # обязательный selector
+      app: greetings-model
   template:
     metadata:
       labels:
@@ -28,9 +27,8 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: llama
-          image: ghcr.io/ggml-org/llama.cpp:server
+          image: ghcr.io/ggml-org/llama.cpp@sha256:01f079003282151449ae212b690633a1493c892d1828e69f5cf6adbb4e76e2ef
           imagePullPolicy: IfNotPresent
-          # тот же запуск, что в run-stack.sh: OpenAI-совместимый API на 8080
           args:
             - "-hf"
             - "lmstudio-community/Qwen3-1.7B-GGUF:Q4_K_M"
@@ -53,14 +51,19 @@ spec:
             limits:
               cpu: "6"
               memory: 6Gi
-          # модель грузится долго: startupProbe даёт до ~10 мин, пока liveness
-          # вообще включится (скачивание GGUF при первом старте + загрузка)
           startupProbe:
             httpGet:
               path: /health
               port: http
             periodSeconds: 10
             failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
@@ -70,8 +73,6 @@ spec:
             failureThreshold: 5
           volumeMounts:
             - name: model-cache
-              # llama.cpp -hf кэчирует GGUF в HF-кэш (проверено в контейнере:
-              # /root/.cache/huggingface, а не .../llama.cpp)
               mountPath: /root/.cache/huggingface
       volumes:
         - name: model-cache

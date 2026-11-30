@@ -1,5 +1,3 @@
-# Сервис бэкенда: NodePort — наружу на 30080 (аналог minikube service из ЛР 3,
-# но со стабильным портом). Внутренняя модель при этом остаётся ClusterIP.
 apiVersion: v1
 kind: Service
 metadata:

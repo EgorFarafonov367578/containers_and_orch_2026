@@ -1,5 +1,3 @@
-# Сервис модели: ClusterIP — бэкенд ходит в неё по DNS
-# greetings-model:8080 внутри кластера. Наружу модель не публикуется.
 apiVersion: v1
 kind: Service
 metadata:

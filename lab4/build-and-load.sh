@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Собрать кастомный образ бэкенда (Dockerfile из ЛР 1) и загрузить его
-# в minikube без реестра — тот же приём, что в ЛР 3.
+# Собрать образ бэкенда (Dockerfile из ЛР 1) и загрузить в minikube без реестра.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

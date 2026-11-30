@@ -1,5 +1,3 @@
-# PVC под кэш GGUF-моделей llama.cpp: 1.3 ГБ вес Qwen3-1.7B-Q4_K_M скачивается
-# с Hugging Face один раз и переживает рестарты пода.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

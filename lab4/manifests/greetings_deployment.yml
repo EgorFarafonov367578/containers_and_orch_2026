@@ -1,11 +1,3 @@
-# ЛР 4, Deployment #1 (кастомный образ). Ключевые требования ТЗ в одном месте:
-#  • image: greetings-backend:lab4 — свой образ из lab1/backend/Dockerfile,
-#    загружен в minikube через `minikube image load`, из реестра не тянется;
-#  • initContainers: wait-for-model — ждёт готовности модели перед стартом
-#    приложения (аналог «1 init» из ЛР 2);
-#  • volume: PVC greetings-data в /data (history.jsonl) + emptyDir в /tmp;
-#  • ConfigMap через envFrom;
-#  • liveness/readiness пробы на /healthz.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,7 +12,7 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: greetings              # обязательный selector
+      app: greetings
   template:
     metadata:
       labels:
@@ -32,8 +24,6 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # init-контейнер: ждёт, пока модель отдаст /health 200, только затем
-      # стартует приложение. Снимает гонку «бэкенд поднялся раньше модели».
       initContainers:
         - name: wait-for-model
           image: busybox:1.36
@@ -56,7 +46,7 @@ spec:
       containers:
         - name: greetings
           image: greetings-backend:lab4
-          imagePullPolicy: IfNotPresent   # образ загружен локально, не тянем
+          imagePullPolicy: IfNotPresent   # загружен minikube image load, не из реестра
           ports:
             - name: http
               containerPort: 8000
@@ -88,7 +78,7 @@ spec:
             failureThreshold: 3
           volumeMounts:
             - name: data
-              mountPath: /data           # PVC: переживает пересоздание пода
+              mountPath: /data
             - name: tmp
               mountPath: /tmp
       volumes:

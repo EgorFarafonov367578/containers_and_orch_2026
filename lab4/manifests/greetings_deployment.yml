@@ -1,0 +1,99 @@
+# ЛР 4, Deployment #1 (кастомный образ). Ключевые требования ТЗ в одном месте:
+#  • image: greetings-backend:lab4 — свой образ из lab1/backend/Dockerfile,
+#    загружен в minikube через `minikube image load`, из реестра не тянется;
+#  • initContainers: wait-for-model — ждёт готовности модели перед стартом
+#    приложения (аналог «1 init» из ЛР 2);
+#  • volume: PVC greetings-data в /data (history.jsonl) + emptyDir в /tmp;
+#  • ConfigMap через envFrom;
+#  • liveness/readiness пробы на /healthz.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greetings
+  labels:
+    app: greetings
+    component: backend
+    tier: app
+    version: "1.0"
+    managed-by: lab4
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: greetings              # обязательный selector
+  template:
+    metadata:
+      labels:
+        app: greetings
+        component: backend
+        tier: app
+        version: "1.0"
+        managed-by: lab4
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # init-контейнер: ждёт, пока модель отдаст /health 200, только затем
+      # стартует приложение. Снимает гонку «бэкенд поднялся раньше модели».
+      initContainers:
+        - name: wait-for-model
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              until wget -q -O /dev/null http://greetings-model:8080/health; do
+                echo "waiting for greetings-model..."; sleep 3;
+              done
+              echo "model is healthy"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+      containers:
+        - name: greetings
+          image: greetings-backend:lab4
+          imagePullPolicy: IfNotPresent   # образ загружен локально, не тянем
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: greetings-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data           # PVC: переживает пересоздание пода
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: greetings-data
+        - name: tmp
+          emptyDir: {}

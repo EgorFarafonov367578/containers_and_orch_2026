@@ -1,0 +1,22 @@
+# Сервис бэкенда: NodePort — наружу на 30080 (аналог minikube service из ЛР 3,
+# но со стабильным портом). Внутренняя модель при этом остаётся ClusterIP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: greetings
+  labels:
+    app: greetings
+    component: service
+    tier: app
+    version: "1.0"
+    managed-by: lab4
+spec:
+  type: NodePort
+  selector:
+    app: greetings
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      nodePort: 30080
+      protocol: TCP

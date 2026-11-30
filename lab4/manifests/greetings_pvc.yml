@@ -1,0 +1,18 @@
+# PVC под /data бэкенда: history.jsonl (журнал поздравлений) переживает
+# удаление и пересоздание пода — контраст с «плохой практикой» из ЛР 1.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: greetings-data
+  labels:
+    app: greetings
+    component: storage
+    tier: app
+    version: "1.0"
+    managed-by: lab4
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi

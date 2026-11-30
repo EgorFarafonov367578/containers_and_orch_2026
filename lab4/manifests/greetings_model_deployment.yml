@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greetings-model
+  labels:
+    app: greetings-model
+    component: model
+    tier: model
+    version: "1.0"
+    managed-by: lab4
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: greetings-model
+  template:
+    metadata:
+      labels:
+        app: greetings-model
+        component: model
+        tier: model
+        version: "1.0"
+        managed-by: lab4
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: llama
+          image: ghcr.io/ggml-org/llama.cpp@sha256:01f079003282151449ae212b690633a1493c892d1828e69f5cf6adbb4e76e2ef
+          imagePullPolicy: IfNotPresent
+          args:
+            - "-hf"
+            - "lmstudio-community/Qwen3-1.7B-GGUF:Q4_K_M"
+            - "-c"
+            - "4096"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "--reasoning"
+            - "off"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "2"
+              memory: 3Gi
+            limits:
+              cpu: "6"
+              memory: 6Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: model-cache
+              mountPath: /root/.cache/huggingface
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: greetings-model-cache

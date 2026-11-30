@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поздравлялка</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 560px;
+      margin: 60px auto;
+      padding: 0 16px;
+      color: #222;
+      background: #fafaf7;
+    }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    .date { color: #777; margin-top: 0; }
+    .card {
+      background: #fff;
+      border: 1px solid #e3e3dc;
+      border-radius: 8px;
+      padding: 20px;
+      margin: 24px 0;
+      font-size: 19px;
+      line-height: 1.5;
+      min-height: 60px;
+    }
+    .meta { font-size: 13px; color: #888; }
+    .error { color: #b3261e; }
+    button {
+      font-size: 16px;
+      padding: 8px 18px;
+      border: 1px solid #333;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+  </style>
+</head>
+<body>
+  <h1>Поздравлялка</h1>
+  <p class="date" id="date"></p>
+
+  <div class="card" id="greeting">…</div>
+  <p class="meta" id="meta"></p>
+
+  <button id="again">Ещё поздравление</button>
+
+  <script>
+    const greetingEl = document.getElementById("greeting");
+    const metaEl = document.getElementById("meta");
+    const btn = document.getElementById("again");
+
+    document.getElementById("date").textContent =
+      new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+
+    async function load() {
+      btn.disabled = true;
+      greetingEl.classList.remove("error");
+      greetingEl.textContent = "Модель придумывает поздравление…";
+      metaEl.textContent = "";
+      try {
+        const resp = await fetch("/api/greeting");
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 429) {
+          throw new Error(data.detail || "Слишком много запросов, попробуйте через минуту");
+        }
+        if (!resp.ok) {
+          throw new Error("Бэкенд ответил " + resp.status);
+        }
+        greetingEl.textContent = data.greeting;
+        const parts = [];
+        if (data.holiday) parts.push("повод: " + data.holiday);
+        parts.push(data.source === "llm" ? "сгенерировано моделью" : "шаблон (модель недоступна)");
+        metaEl.textContent = parts.join(" · ");
+      } catch (e) {
+        greetingEl.classList.add("error");
+        greetingEl.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener("click", load);
+    load();
+  </script>
+</body>
+</html>

@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ЛР 2: .env без секретов, нужен в репозитории по заданию
+!lab2/.env

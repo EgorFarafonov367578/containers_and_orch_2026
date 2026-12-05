@@ -37,6 +37,7 @@ lab3/
   pg_pvc.yml                   # NEW: PVC 2Gi под данные postgres
   nextcloud_configmap.yml      # NEW: плоские переменные nextcloud
   nextcloud_secret.yml         # NEXTCLOUD_ADMIN_PASSWORD
+  nextcloud_db_secret.yml      # NEW: креды БД для nextcloud (отдельно от postgres-secret)
   nextcloud_pvc.yml            # NEW: PVC 5Gi под /var/www/html
   nextcloud_deployment.yml     # envFrom + liveness/readiness пробы + volume
   networkpolicy.yml            # NEW: default-deny + точечные разрешения
@@ -104,7 +105,7 @@ Error: configmap "nextcloud-configmap" not found
 ```
 $ kubectl create -f pg_configmap.yml -f pg_secret.yml -f pg_init_configmap.yml \
   -f pg_pvc.yml -f pg_service.yml -f pg_deployment.yml -f nextcloud_configmap.yml \
-  -f nextcloud_secret.yml -f nextcloud_pvc.yml
+  -f nextcloud_secret.yml -f nextcloud_db_secret.yml -f nextcloud_pvc.yml
 $ kubectl get pods
 nextcloud-b7d9d8fdc-c6xq7   0/1   Running   # ожил сам
 postgres-848ffcb678-nd8dh   1/1   Running
@@ -120,7 +121,7 @@ finished`), под становится 1/1. Пробы в `describe`:
     Readiness:  http-get http://:http/status.php delay=30s timeout=5s period=10s successThreshold=1 failureThreshold=3
     Environment Variables from:
       nextcloud-configmap  ConfigMap  Optional: false
-      postgres-secret      Secret     Optional: false
+      nextcloud-db-secret  Secret     Optional: false
 ```
 
 Секреты хранятся в base64 и декодируются ровно в значения манифеста:
@@ -128,6 +129,8 @@ finished`), под становится 1/1. Пробы в `describe`:
 ```
 $ kubectl get secret postgres-secret -o jsonpath='{.data.POSTGRES_USER}' | base64 -d
 nc_dbuser
+$ kubectl get secret nextcloud-db-secret -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d
+PgLab3-2026
 ```
 
 ### 5. Доступ снаружи (NodePort)
@@ -183,9 +186,13 @@ nextcloud-94d7d599-c8x4t   0/1   Running   # readiness: timeout/500 — БД п�
 `ALLOW_EMPTY_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_DB`,
 `NEXTCLOUD_TRUSTED_DOMAINS`, `NEXTCLOUD_ADMIN_USER` — конфигурация, не
 секреты. Вынос в ConfigMap делает Deployment переиспользуемым между
-окружениями; `NEXTCLOUD_ADMIN_PASSWORD` осталась в Secret, а креды postgres
-nextcloud получает через `envFrom: secretRef: postgres-secret` — один
-источник правды на оба контейнера.
+окружениями; `NEXTCLOUD_ADMIN_PASSWORD` осталась в Secret. Креды для
+подключения к postgres nextcloud получает из собственного
+`nextcloud-db-secret`, а не из чужого `postgres-secret`: компонент не
+зависит от секретов соседнего сервиса, и если у postgres позже появятся
+дополнительные ключи (репликация, бэкапы), `envFrom` не раздаст их
+приложению. Значения в двух секретах совпадают (роль `nc_dbuser` одна) и
+синхронизируются при ротации.
 
 **Пробы.**
 
@@ -255,8 +262,8 @@ minikube start --driver=docker --cpus=2 --memory=4096 --cni=calico
 
 kubectl create -f pg_configmap.yml -f pg_secret.yml -f pg_init_configmap.yml \
   -f pg_pvc.yml -f pg_service.yml -f pg_deployment.yml -f nextcloud_configmap.yml \
-  -f nextcloud_secret.yml -f nextcloud_pvc.yml -f nextcloud_deployment.yml \
-  -f networkpolicy.yml
+  -f nextcloud_secret.yml -f nextcloud_db_secret.yml -f nextcloud_pvc.yml \
+  -f nextcloud_deployment.yml -f networkpolicy.yml
 ```
 
 Порядок файлов не важен (см. вопрос 1). Сверено на чистом кластере: все поды

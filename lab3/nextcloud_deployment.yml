@@ -38,7 +38,7 @@ spec:
             - configMapRef:
                 name: nextcloud-configmap
             - secretRef:
-                name: postgres-secret
+                name: nextcloud-db-secret
           env:
             - name: NEXTCLOUD_ADMIN_PASSWORD
               valueFrom:

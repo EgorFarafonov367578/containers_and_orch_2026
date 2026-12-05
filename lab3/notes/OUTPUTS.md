@@ -197,3 +197,74 @@ nextcloud-94d7d599-c8x4t    0/1     Running   0          7m37s
 Примечание: эксперимент проводился до добавления `pg_pvc.yml` (без PVC у
 postgres) — именно так и воспроизводится «пустая база». С PVC данные бы
 пережили (как у greetings и nextcloud).
+
+## 8. Разделение секретов (2026-12-05)
+
+Изначально nextcloud потреблял чужой `postgres-secret` — сервисы были
+связаны, а `envFrom` влил бы в под приложения и будущие ключи соседа
+(репликация, бэкапы). Выделен отдельный `nextcloud-db-secret` (значения
+те же: роль `nc_dbuser` одна на initdb и подключение).
+
+Кластер поднят заново с сохранёнными томами (PVC пережили остановку),
+затем применены новый секрет и обновлённый деплоймент:
+
+```
+$ kubectl create -f nextcloud_db_secret.yml
+secret/nextcloud-db-secret created
+
+$ kubectl apply -f nextcloud_deployment.yml
+deployment.apps/nextcloud configured
+
+$ kubectl rollout status deployment/nextcloud
+deployment "nextcloud" successfully rolled out
+
+$ kubectl get pods
+NAME                         READY   STATUS    RESTARTS      AGE
+greetings-f45ddd4f6-h9fpt    1/1     Running   0             2m15s
+nextcloud-665dbddfd6-69hzv   1/1     Running   0             2m15s
+postgres-6449f799dd-qt8sn    1/1     Running   1 (74s ago)   2m15s
+```
+
+(restart postgres — восстановление после остановки кластера)
+
+Теперь под берёт БД-креды только из своего секрета:
+
+```
+$ kubectl describe pod -l app=nextcloud
+    Environment Variables from:
+      nextcloud-configmap  ConfigMap  Optional: false
+      nextcloud-db-secret  Secret     Optional: false
+    Environment:
+      NEXTCLOUD_ADMIN_PASSWORD:  <set to the key 'NEXTCLOUD_ADMIN_PASSWORD' in secret 'nextcloud-secret'>  Optional: false
+
+$ kubectl get secrets
+NAME                  TYPE     DATA   AGE
+nextcloud-db-secret   Opaque   2      40s
+nextcloud-secret      Opaque   1      10d
+postgres-secret       Opaque   2      10d
+```
+
+Значения декодируются ровно в значения манифеста (и совпадают с
+`postgres-secret` — роль одна):
+
+```
+$ kubectl get secret nextcloud-db-secret -o jsonpath='{.data.POSTGRES_USER}{"\n"}{.data.POSTGRES_PASSWORD}{"\n"}'
+bmNfZGJ1c2Vy
+UGdMYWIzLTIwMjY=
+
+$ kubectl get secret nextcloud-db-secret -o jsonpath='{.data.POSTGRES_USER}' | base64 -d
+nc_dbuser
+$ kubectl get secret nextcloud-db-secret -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d
+PgLab3-2026
+```
+
+Приложение после изменения полностью работоспособно (readiness прошёл,
+БД подключена, данные на месте):
+
+```
+$ kubectl port-forward svc/nextcloud 8080:80 &
+$ curl -s http://127.0.0.1:8080/status.php
+{"installed":true,"maintenance":false,"needsDbUpgrade":false,
+ "version":"34.0.6.2","versionstring":"34.0.6","edition":"",
+ "productname":"Nextcloud","extendedSupport":false}
+```
